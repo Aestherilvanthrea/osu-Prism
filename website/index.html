@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f1608e" />
+  <title>osu!Prism — Hybrid SIMD Beatmap, Player Top-pp &amp; Skillset Discovery</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="hero-header">
+      <h1 class="hero-title">
+        <span aria-label="osu!Prism">
+          <span class="wave-bounce" style="animation-delay: -800ms">o</span><span class="wave-bounce" style="animation-delay: -700ms">s</span><span class="wave-bounce" style="animation-delay: -600ms">u</span><span class="wave-bounce" style="animation-delay: -500ms">!</span><span class="wave-bounce" style="animation-delay: -400ms">P</span><span class="wave-bounce" style="animation-delay: -300ms">r</span><span class="wave-bounce" style="animation-delay: -200ms">i</span><span class="wave-bounce" style="animation-delay: -100ms">s</span><span class="wave-bounce" style="animation-delay: 0ms">m</span>
+        </span>
+      </h1>
+      <p class="hero-subtitle">
+        Hybrid DuckDB + Columnar SoA + AVX2 SIMD + 128D Inner-Product HNSW Engine · 100% C# Server Execution
+      </p>
+      <div class="db-pill-bar">
+        <span class="db-pill"><strong id="meta-maps">69,744</strong> beatmaps</span>
+        <span class="db-pill"><strong id="meta-variants">627,696</strong> modded rows</span>
+        <span class="db-pill"><strong>36</strong> valid mod combos</span>
+        <span class="db-pill"><strong>16+1</strong> multi-label skillsets</span>
+      </div>
+    </header>
+
+    <!-- Three Discovery Modes -->
+    <nav class="mode-tabs" aria-label="Discovery Mode">
+      <button id="tab-similar" type="button" class="mode-tab active">
+        <span class="mode-tab-title">1 · Beatmap Similarity</span>
+        <span class="mode-tab-desc">Paste beatmap link / ID or drop .osu file</span>
+      </button>
+      <button id="tab-user" type="button" class="mode-tab">
+        <span class="mode-tab-title">2 · Player Top-pp Matcher</span>
+        <span class="mode-tab-desc">Paste user profile link / name → average top pp maps</span>
+      </button>
+      <button id="tab-discover" type="button" class="mode-tab">
+        <span class="mode-tab-title">3 · Filter &amp; Skillset Finder</span>
+        <span class="mode-tab-desc">Explore 627,696 variants by 36 mods, stats &amp; skillsets</span>
+      </button>
+    </nav>
+
+    <div class="workspace">
+      <!-- LEFT SIDEBAR -->
+      <aside class="sidebar">
+
+        <!-- TAB 1: Beatmap Link / ID / .osu File Input -->
+        <fieldset id="mode-beatmap-card" class="fieldset">
+          <legend class="fieldset-legend gradient">input beatmap</legend>
+
+          <label class="filter-label" for="query-beatmap-input">Beatmap Link or ID</label>
+          <div class="id-search-row" style="margin-top: 0.22rem;">
+            <input
+              id="query-beatmap-input"
+              class="input-field"
+              type="text"
+              placeholder="https://osu.ppy.sh/beatmapsets/...#osu/... or ID" />
+          </div>
+
+          <div class="or-divider">or drop local .osu file</div>
+
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop a .osu file here">
+            <p class="dropzone-title">Drop any .osu file here</p>
+            <p class="dropzone-sub">Scored &amp; embedded live in C# (zero cold-start)</p>
+            <label for="file-input" class="btn-soft">choose .osu file</label>
+            <input id="file-input" class="file-input" type="file" accept=".osu" />
+          </div>
+
+          <div id="file-badge" class="file-badge hidden">
+            <span id="file-name" class="file-badge-name"></span>
+            <button id="clear-file-btn" type="button" class="btn-ghost" style="padding: 0.1rem 0.45rem;">clear</button>
+          </div>
+
+          <div style="margin-top: 0.75rem;">
+            <div class="section-subhead">
+              <span>Input Beatmap Mods</span>
+              <span id="input-mods-label" style="color: var(--secondary);">NM</span>
+            </div>
+            <div id="input-mods-pills" class="mod-pills">
+              <button type="button" class="mod-pill" data-mod="EZ">EZ</button>
+              <button type="button" class="mod-pill" data-mod="HR">HR</button>
+              <button type="button" class="mod-pill" data-mod="DT">DT</button>
+              <button type="button" class="mod-pill" data-mod="HT">HT</button>
+              <button type="button" class="mod-pill" data-mod="HD">HD</button>
+              <button type="button" class="mod-pill" data-mod="FL">FL</button>
+            </div>
+            <p class="label-text" style="margin-top: 0.35rem; font-size: 0.68rem;">
+              EZ⊥HR and DT⊥HT are mutually exclusive; HD &amp; FL combine freely.
+            </p>
+          </div>
+        </fieldset>
+
+        <!-- TAB 2: User Profile Top-pp Average Matcher -->
+        <fieldset id="mode-user-card" class="fieldset hidden">
+          <legend class="fieldset-legend gradient">player profile (top pp)</legend>
+
+          <label class="filter-label" for="query-user-input">osu! Profile Link, Username, or User ID</label>
+          <div class="id-search-row" style="margin-top: 0.22rem;">
+            <input
+              id="query-user-input"
+              class="input-field"
+              type="text"
+              placeholder="https://osu.ppy.sh/users/... or username" />
+          </div>
+
+          <div class="filter-grid" style="margin-top: 0.65rem;">
+            <div class="filter-cell">
+              <label class="filter-label" for="u-top-limit">Top pp Plays Averaged</label>
+              <select id="u-top-limit" class="select-field">
+                <option value="25">Top 25 pp Plays</option>
+                <option value="50" selected>Top 50 pp Plays</option>
+                <option value="100">Top 100 pp Plays</option>
+              </select>
+            </div>
+            <div class="filter-cell">
+              <label class="filter-label" for="u-star-margin">Star Window (±★)</label>
+              <input id="u-star-margin" class="input-field" type="number" step="0.15" value="0.85" min="0.3" max="3.0" />
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="u-auto-stars" type="checkbox" checked />
+            <span>Auto-match player's comfortable Star Rating around their Top-pp average</span>
+          </label>
+
+          <p class="label-text" style="margin-top: 0.45rem; font-size: 0.7rem;">
+            Fetches the player's highest-pp plays, builds a <code>0.95^r</code> pp-weighted average <code>128D</code> skillset profile, and recommends fresh maps they haven't farmed yet.
+          </p>
+        </fieldset>
+
+        <!-- SKILLSETS CARD -->
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend gradient">multi-label skillsets</legend>
+          <div class="section-subhead">
+            <span id="skillset-help-label">Click skillsets to require tags</span>
+            <button id="clear-skills-btn" type="button" class="btn-ghost" style="padding: 0.12rem 0.45rem; font-size: 0.68rem;">reset</button>
+          </div>
+
+          <div id="skillset-chips" class="skillset-chips"></div>
+
+          <div style="margin-top: 0.65rem;">
+            <button id="toggle-sliders-btn" type="button" class="btn-ghost" style="width: 100%;">
+              customize 16 skillset weights / thresholds ▾
+            </button>
+          </div>
+
+          <div id="sliders-container" class="hidden">
+            <div id="mode1-weight-presets" class="preset-row" style="margin-top: 0.55rem;">
+              <button id="btn-equal-weights" type="button" class="preset-btn">Equal (1/16)</button>
+              <button id="btn-focus-selected" type="button" class="preset-btn">Focus Selected</button>
+              <button id="btn-match-anchor" type="button" class="preset-btn">Match Anchor Profile</button>
+            </div>
+            <div id="skillset-sliders" class="sliders-drawer"></div>
+          </div>
+        </fieldset>
+
+        <!-- CANDIDATE MODS & ATTRIBUTE FILTERS -->
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend">filters &amp; 36-mod combinations</legend>
+
+          <div class="section-subhead">
+            <span>Candidate Mod Filter</span>
+            <span id="filter-mods-summary" style="color: var(--secondary);">Any (36)</span>
+          </div>
+          <div class="mod-mode-row">
+            <button type="button" class="mod-mode-btn active" data-fmode="any">Any (36)</button>
+            <button type="button" class="mod-mode-btn" data-fmode="exact">Exact Combo</button>
+            <button type="button" class="mod-mode-btn" data-fmode="tri">+Include / −Exclude</button>
+          </div>
+          <div id="filter-mods-pills" class="mod-pills hidden">
+            <button type="button" class="mod-pill" data-mod="EZ">EZ</button>
+            <button type="button" class="mod-pill" data-mod="HR">HR</button>
+            <button type="button" class="mod-pill" data-mod="DT">DT</button>
+            <button type="button" class="mod-pill" data-mod="HT">HT</button>
+            <button type="button" class="mod-pill" data-mod="HD">HD</button>
+            <button type="button" class="mod-pill" data-mod="FL">FL</button>
+          </div>
+
+          <div class="filter-grid">
+            <div class="filter-cell full">
+              <label class="filter-label" for="f-text">Search Artist / Title / Mapper / Diff / ID</label>
+              <input id="f-text" class="input-field" type="text" placeholder="e.g. Camellia, xi, DragonForce..." />
+            </div>
+
+            <div id="mode2-sort-cell" class="filter-cell full hidden">
+              <label class="filter-label" for="f-sort">Sort Results By</label>
+              <select id="f-sort" class="select-field">
+                <option value="skillset">Selected Skillset Synergy (0–100)</option>
+                <option value="hidden_gems">Hidden Gems (High Skillset / Low Plays)</option>
+                <option value="stars_desc">Star Rating (High → Low)</option>
+                <option value="stars_asc">Star Rating (Low → High)</option>
+                <option value="bpm_desc">Effective BPM (High → Low)</option>
+                <option value="bpm_asc">Effective BPM (Low → High)</option>
+                <option value="plays">Community Play Count (High → Low)</option>
+                <option value="pp">Average pp (High → Low)</option>
+                <option value="length_desc">Length (Long → Short)</option>
+              </select>
+            </div>
+
+            <div class="filter-cell">
+              <span class="filter-label">Star Rating (★)</span>
+              <div class="range-pair">
+                <input id="f-stars-min" class="input-field" type="number" step="0.1" placeholder="Min" />
+                <input id="f-stars-max" class="input-field" type="number" step="0.1" placeholder="Max" />
+              </div>
+            </div>
+
+            <div class="filter-cell">
+              <span class="filter-label" title="Matches base BPM unless DT or HT is explicitly selected">BPM</span>
+              <div class="range-pair">
+                <input id="f-bpm-min" class="input-field" type="number" step="1" placeholder="Min" />
+                <input id="f-bpm-max" class="input-field" type="number" step="1" placeholder="Max" />
+              </div>
+            </div>
+
+            <div class="filter-cell">
+              <span class="filter-label">Effective AR</span>
+              <div class="range-pair">
+                <input id="f-ar-min" class="input-field" type="number" step="0.1" placeholder="Min" />
+                <input id="f-ar-max" class="input-field" type="number" step="0.1" placeholder="Max" />
+              </div>
+            </div>
+
+            <div class="filter-cell">
+              <span class="filter-label">Circle Size (CS)</span>
+              <div class="range-pair">
+                <input id="f-cs-min" class="input-field" type="number" step="0.1" placeholder="Min" />
+                <input id="f-cs-max" class="input-field" type="number" step="0.1" placeholder="Max" />
+              </div>
+            </div>
+
+            <div class="filter-cell">
+              <span class="filter-label">Effective OD</span>
+              <div class="range-pair">
+                <input id="f-od-min" class="input-field" type="number" step="0.1" placeholder="Min" />
+                <input id="f-od-max" class="input-field" type="number" step="0.1" placeholder="Max" />
+              </div>
+            </div>
+
+            <div class="filter-cell">
+              <span class="filter-label">Length (sec)</span>
+              <div class="range-pair">
+                <input id="f-len-min" class="input-field" type="number" step="5" placeholder="Min" />
+                <input id="f-len-max" class="input-field" type="number" step="5" placeholder="Max" />
+              </div>
+            </div>
+
+            <div class="filter-cell">
+              <span class="filter-label">Slider %</span>
+              <div class="range-pair">
+                <input id="f-slider-min" class="input-field" type="number" step="1" placeholder="Min" />
+                <input id="f-slider-max" class="input-field" type="number" step="1" placeholder="Max" />
+              </div>
+            </div>
+
+            <div class="filter-cell">
+              <span class="filter-label">Min Plays / Avg pp</span>
+              <div class="range-pair">
+                <input id="f-plays-min" class="input-field" type="number" step="10" placeholder="Plays" />
+                <input id="f-pp-min" class="input-field" type="number" step="10" placeholder="pp" />
+              </div>
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="f-dedup" type="checkbox" checked />
+            <span>Deduplicate results (best matching mod variant per beatmap)</span>
+          </label>
+
+          <div style="display: flex; gap: 0.5rem; margin-top: 0.85rem;">
+            <button id="run-query-btn" type="button" class="btn-primary" style="flex: 1;">
+              Find Similar Beatmaps
+            </button>
+            <button id="reset-filters-btn" type="button" class="btn-ghost">
+              Reset
+            </button>
+          </div>
+        </fieldset>
+      </aside>
+
+      <!-- RIGHT PANEL -->
+      <section class="main-panel">
+        <div id="telemetry-bar" class="telemetry-bar hidden">
+          <div class="telemetry-left">
+            <span id="tel-plan" class="plan-badge">HNSW_UNFILTERED</span>
+            <span id="tel-latency" class="latency-badge">0.27 ms</span>
+            <span id="tel-details" class="label-text"></span>
+          </div>
+          <span id="tel-count" class="label-text" style="font-weight: 700; color: var(--text-main);"></span>
+        </div>
+
+        <!-- Beatmap Query Anchor Card OR Player Average Top-pp Profile Card -->
+        <div id="anchor-container" class="hidden"></div>
+
+        <!-- Results List -->
+        <div id="results-list" class="results-list">
+          <div class="empty-state">
+            Paste a <strong>Beatmap Link / ID</strong>, drop a <code>.osu</code> file, switch to
+            <strong>Player Top-pp Matcher</strong> to analyze any osu! user's top plays, or browse via
+            <strong>Filter &amp; Skillset Finder</strong>.
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 29 C# Scores Late-Materialization Inspector Modal -->
+  <div id="score-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <div id="modal-title" class="beatmap-title">-</div>
+          <div id="modal-sub" class="beatmap-sub">-</div>
+        </div>
+        <button id="close-modal-btn" type="button" class="btn-ghost">✕ Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="modal-stats" class="stats-row"></div>
+        <div id="modal-skills" class="skill-badge-row"></div>
+        <div id="modal-scores" class="score-grid"></div>
+        <p id="modal-footnote" class="label-text"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.location.protocol === "file:" ? "http://localhost:5050" : "";
+
+    const MOD_BITS = { EZ: 2, HD: 8, HR: 16, DT: 64, HT: 256, FL: 1024 };
+    const DEFAULT_SKILLSETS = [
+      { bit: 0, key: "snap_aim", label: "Snap / Jump Aim" },
+      { bit: 1, key: "agility", label: "Agility / Velocity" },
+      { bit: 2, key: "flow_aim", label: "Flow / Stream Aim" },
+      { bit: 3, key: "precision", label: "Precision (Small CS)" },
+      { bit: 4, key: "alt_angles", label: "Alt / Sharp Angles" },
+      { bit: 5, key: "tap_speed", label: "Tap Speed & Bursts" },
+      { bit: 6, key: "stamina", label: "Stamina & Endurance" },
+      { bit: 7, key: "finger_control", label: "Finger Control" },
+      { bit: 8, key: "slider_tech", label: "Slider Tech & Shapes" },
+      { bit: 9, key: "fast_sliders", label: "Fast / Velocity Sliders" },
+      { bit: 10, key: "slider_transitions", label: "Slider Transitions" },
+      { bit: 11, key: "density_reading", label: "Density / Low-AR" },
+      { bit: 12, key: "high_ar", label: "High-AR Reaction" },
+      { bit: 13, key: "gimmick", label: "Gimmick / Patterns" },
+      { bit: 14, key: "consistency", label: "Consistency" },
+      { bit: 15, key: "diff_spike", label: "Diff-Spike / Climax" },
+      { bit: 16, key: "flashlight", label: "Flashlight (FL)" }
+    ];
+
+    const FILTER_INPUT_IDS = [
+      "f-text", "f-stars-min", "f-stars-max", "f-bpm-min", "f-bpm-max",
+      "f-ar-min", "f-ar-max", "f-cs-min", "f-cs-max", "f-od-min", "f-od-max",
+      "f-len-min", "f-len-max", "f-slider-min", "f-slider-max", "f-plays-min", "f-pp-min"
+    ];
+
+    function createDefaultTabSnapshot(dedupDefault) {
+      const inputs = {};
+      for (const id of FILTER_INPUT_IDS) inputs[id] = "";
+      return {
+        inputs,
+        sortBy: "skillset",
+        dedup: dedupDefault,
+        filterModMode: "any",
+        filterExactMods: [],
+        filterIncludeMods: [],
+        filterExcludeMods: [],
+        selectedSkillKeys: [],
+        weights16: new Array(16).fill(50),
+        weightsCustomized: false,
+        minScores17: new Array(17).fill(0),
+        lastResponse: null,
+        lastLiveScoreSummary: null,
+        lastAnchorSkillScores: null
+      };
+    }
+
+    const state = {
+      mode: "similar", // "similar" | "user" | "discover"
+      droppedOsuText: null,
+      droppedFileName: null,
+      lastLiveScoreSummary: null,
+      lastAnchorSkillScores: null,
+      weightsCustomized: false,
+      inputMods: new Set(),
+      filterModMode: "any",
+      filterExactMods: new Set(),
+      filterIncludeMods: new Set(),
+      filterExcludeMods: new Set(),
+      selectedSkillKeys: new Set(),
+      weights16: new Array(16).fill(50),
+      minScores17: new Array(17).fill(0),
+      skillsets: DEFAULT_SKILLSETS,
+      tabs: {
+        similar: createDefaultTabSnapshot(true),
+        user: createDefaultTabSnapshot(true),
+        discover: createDefaultTabSnapshot(false)
+      }
+    };
+
+    const tabSimilar = document.getElementById("tab-similar");
+    const tabUser = document.getElementById("tab-user");
+    const tabDiscover = document.getElementById("tab-discover");
+    const modeBeatmapCard = document.getElementById("mode-beatmap-card");
+    const modeUserCard = document.getElementById("mode-user-card");
+    const mode2SortCell = document.getElementById("mode2-sort-cell");
+    const mode1WeightPresets = document.getElementById("mode1-weight-presets");
+    const runQueryBtn = document.getElementById("run-query-btn");
+    const dedupCheckbox = document.getElementById("f-dedup");
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("file-input");
+    const fileBadge = document.getElementById("file-badge");
+    const fileNameEl = document.getElementById("file-name");
+    const queryBeatmapInput = document.getElementById("query-beatmap-input");
+    const queryUserInput = document.getElementById("query-user-input");
+    const skillsetChipsEl = document.getElementById("skillset-chips");
+    const skillsetSlidersEl = document.getElementById("skillset-sliders");
+    const slidersContainerEl = document.getElementById("sliders-container");
+    const telemetryBar = document.getElementById("telemetry-bar");
+    const anchorContainer = document.getElementById("anchor-container");
+    const resultsList = document.getElementById("results-list");
+
+    // Official osu! CDN cover & thumbnail URL builders (with /api/cover fallback for pre-2012 maps)
+    function getCoverUrl(setId, beatmapId) {
+      if (setId && Number(setId) > 0) {
+        return `https://assets.ppy.sh/beatmaps/${setId}/covers/cover.jpg`;
+      }
+      if (beatmapId && Number(beatmapId) > 0) {
+        return `${API_BASE}/api/cover?beatmapId=${beatmapId}&type=cover`;
+      }
+      return "";
+    }
+
+    function getThumbUrl(setId, beatmapId) {
+      if (setId && Number(setId) > 0) {
+        return `https://b.ppy.sh/thumb/${setId}l.jpg`;
+      }
+      if (beatmapId && Number(beatmapId) > 0) {
+        return `${API_BASE}/api/cover?beatmapId=${beatmapId}&type=thumb`;
+      }
+      return "";
+    }
+
+    async function initMeta() {
+      renderSkillsetControls();
+      try {
+        const res = await fetch(`${API_BASE}/api/meta`);
+        if (res.ok) {
+          const meta = await res.json();
+          document.getElementById("meta-maps").textContent = Number(meta.mapCount).toLocaleString();
+          document.getElementById("meta-variants").textContent = Number(meta.variantCount).toLocaleString();
+          if (Array.isArray(meta.skillsets)) {
+            state.skillsets = [...meta.skillsets, meta.flashlightSkill].filter(Boolean);
+            renderSkillsetControls();
+          }
+        }
+      } catch (_) {}
+    }
+
+    function saveCurrentTabState(modeKey) {
+      const snap = state.tabs[modeKey];
+      if (!snap) return;
+      for (const id of FILTER_INPUT_IDS) {
+        snap.inputs[id] = document.getElementById(id).value;
+      }
+      snap.sortBy = document.getElementById("f-sort").value;
+      snap.dedup = dedupCheckbox.checked;
+      snap.filterModMode = state.filterModMode;
+      snap.filterExactMods = Array.from(state.filterExactMods);
+      snap.filterIncludeMods = Array.from(state.filterIncludeMods);
+      snap.filterExcludeMods = Array.from(state.filterExcludeMods);
+      snap.selectedSkillKeys = Array.from(state.selectedSkillKeys);
+      snap.weights16 = [...state.weights16];
+      snap.weightsCustomized = state.weightsCustomized;
+      snap.minScores17 = [...state.minScores17];
+      snap.lastLiveScoreSummary = state.lastLiveScoreSummary;
+      snap.lastAnchorSkillScores = state.lastAnchorSkillScores;
+    }
+
+    function restoreTabState(modeKey) {
+      const snap = state.tabs[modeKey];
+      if (!snap) return;
+      for (const id of FILTER_INPUT_IDS) {
+        document.getElementById(id).value = snap.inputs[id] ?? "";
+      }
+      document.getElementById("f-sort").value = snap.sortBy || "skillset";
+      dedupCheckbox.checked = Boolean(snap.dedup);
+
+      state.filterModMode = snap.filterModMode || "any";
+      state.filterExactMods = new Set(snap.filterExactMods || []);
+      state.filterIncludeMods = new Set(snap.filterIncludeMods || []);
+      state.filterExcludeMods = new Set(snap.filterExcludeMods || []);
+      document.querySelectorAll(".mod-mode-btn").forEach(b => b.classList.toggle("active", b.dataset.fmode === state.filterModMode));
+      document.getElementById("filter-mods-pills").classList.toggle("hidden", state.filterModMode === "any");
+      syncFilterModPills();
+
+      state.selectedSkillKeys = new Set(snap.selectedSkillKeys || []);
+      state.weights16 = [...(snap.weights16 || new Array(16).fill(50))];
+      state.weightsCustomized = Boolean(snap.weightsCustomized);
+      state.minScores17 = [...(snap.minScores17 || new Array(17).fill(0))];
+      state.lastLiveScoreSummary = snap.lastLiveScoreSummary || null;
+      state.lastAnchorSkillScores = snap.lastAnchorSkillScores || null;
+
+      renderSkillsetControls();
+    }
+
+    function renderEmptyTabPrompt(mode) {
+      telemetryBar.classList.add("hidden");
+      anchorContainer.classList.add("hidden");
+      anchorContainer.innerHTML = "";
+
+      if (mode === "similar") {
+        resultsList.innerHTML = `<div class="empty-state">Paste a <strong>Beatmap Link</strong> (<code>osu.ppy.sh/beatmapsets/...#osu/...</code> or <code>osu.ppy.sh/b/...</code>), enter an ID, or drop a <code>.osu</code> file.</div>`;
+      } else if (mode === "user") {
+        resultsList.innerHTML = `<div class="empty-state">Paste an <strong>osu! User Profile Link</strong> (<code>https://osu.ppy.sh/users/...</code>), username, or User ID to match their Top pp average profile.</div>`;
+      } else {
+        resultsList.innerHTML = `<div class="empty-state">Select <strong>Skillsets</strong>, <strong>Mod Combinations</strong>, or stat ranges and click <strong>Search 627,696 Variants</strong>.</div>`;
+      }
+    }
+
+    function setMode(mode) {
+      if (state.mode !== mode) {
+        saveCurrentTabState(state.mode);
+      }
+
+      state.mode = mode;
+      tabSimilar.classList.toggle("active", mode === "similar");
+      tabUser.classList.toggle("active", mode === "user");
+      tabDiscover.classList.toggle("active", mode === "discover");
+
+      modeBeatmapCard.classList.toggle("hidden", mode !== "similar");
+      modeUserCard.classList.toggle("hidden", mode !== "user");
+      mode2SortCell.classList.toggle("hidden", mode !== "discover");
+      mode1WeightPresets.classList.toggle("hidden", mode === "discover");
+
+      if (mode === "similar") {
+        runQueryBtn.textContent = "Find Similar Beatmaps";
+        document.getElementById("skillset-help-label").textContent = "Click skillsets to require tags on matches";
+      } else if (mode === "user") {
+        runQueryBtn.textContent = "Match Player's Top pp Maps";
+        document.getElementById("skillset-help-label").textContent = "Optional: filter recommendations by skillset tags";
+      } else {
+        runQueryBtn.textContent = "Search 627,696 Variants";
+        document.getElementById("skillset-help-label").textContent = "Multi-select skillsets (AND bitmask + synergy sort)";
+      }
+
+      restoreTabState(mode);
+
+      // Clear previous tab's maps from sight, and restore this tab's own cached results if already fetched
+      const saved = state.tabs[mode].lastResponse;
+      if (!saved) {
+        renderEmptyTabPrompt(mode);
+      } else if (mode === "similar") {
+        renderTelemetry(saved.Plan, `${saved.Results.length} similar beatmaps`);
+        renderBeatmapAnchorCard(saved.QueryBeatmap, Boolean(saved.LiveScoreSummary));
+        renderResults(saved.Results, true);
+      } else if (mode === "user") {
+        renderTelemetry(saved.Plan, `${saved.Results.length} recommendations`);
+        renderUserAnchorCard(saved.UserProfile);
+        renderResults(saved.Results, true);
+      } else {
+        anchorContainer.classList.add("hidden");
+        anchorContainer.innerHTML = "";
+        renderTelemetry(saved.Plan, `${Number(saved.TotalMatches).toLocaleString()} matching variants`);
+        renderResults(saved.Results, false);
+      }
+    }
+
+    tabSimilar.addEventListener("click", () => setMode("similar"));
+    tabUser.addEventListener("click", () => setMode("user"));
+    tabDiscover.addEventListener("click", () => setMode("discover"));
+
+    function applyModMutualExclusion(modSet, addedMod) {
+      if (addedMod === "EZ") modSet.delete("HR");
+      if (addedMod === "HR") modSet.delete("EZ");
+      if (addedMod === "DT") modSet.delete("HT");
+      if (addedMod === "HT") modSet.delete("DT");
+    }
+
+    function setToModMask(modSet) {
+      let mask = 0;
+      for (const m of modSet) mask |= (MOD_BITS[m] || 0);
+      return mask;
+    }
+
+    function formatModSet(modSet) {
+      if (modSet.size === 0) return "NM";
+      return ["EZ", "HD", "HR", "DT", "HT", "FL"].filter(m => modSet.has(m)).join("");
+    }
+
+    // Input Beatmap Mods
+    document.querySelectorAll("#input-mods-pills .mod-pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const mod = btn.dataset.mod;
+        if (state.inputMods.has(mod)) state.inputMods.delete(mod);
+        else {
+          applyModMutualExclusion(state.inputMods, mod);
+          state.inputMods.add(mod);
+        }
+        syncInputModPills();
+        if (state.mode === "similar" && (state.droppedOsuText || queryBeatmapInput.value.trim())) {
+          executeQuery();
+        }
+      });
+    });
+
+    function syncInputModPills() {
+      document.querySelectorAll("#input-mods-pills .mod-pill").forEach(b => {
+        b.classList.toggle("on", state.inputMods.has(b.dataset.mod));
+      });
+      document.getElementById("input-mods-label").textContent = formatModSet(state.inputMods);
+    }
+
+    // Candidate Filter Mods
+    document.querySelectorAll(".mod-mode-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.filterModMode = btn.dataset.fmode;
+        document.querySelectorAll(".mod-mode-btn").forEach(b => b.classList.toggle("active", b === btn));
+        document.getElementById("filter-mods-pills").classList.toggle("hidden", state.filterModMode === "any");
+        syncFilterModPills();
+      });
+    });
+
+    document.querySelectorAll("#filter-mods-pills .mod-pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const mod = btn.dataset.mod;
+        if (state.filterModMode === "exact") {
+          if (state.filterExactMods.has(mod)) state.filterExactMods.delete(mod);
+          else {
+            applyModMutualExclusion(state.filterExactMods, mod);
+            state.filterExactMods.add(mod);
+          }
+        } else if (state.filterModMode === "tri") {
+          if (!state.filterIncludeMods.has(mod) && !state.filterExcludeMods.has(mod)) {
+            applyModMutualExclusion(state.filterIncludeMods, mod);
+            state.filterIncludeMods.add(mod);
+          } else if (state.filterIncludeMods.has(mod)) {
+            state.filterIncludeMods.delete(mod);
+            state.filterExcludeMods.add(mod);
+          } else {
+            state.filterExcludeMods.delete(mod);
+          }
+        }
+        syncFilterModPills();
+      });
+    });
+
+    function syncFilterModPills() {
+      const summaryEl = document.getElementById("filter-mods-summary");
+      document.querySelectorAll("#filter-mods-pills .mod-pill").forEach(b => {
+        const m = b.dataset.mod;
+        b.classList.remove("on", "inc", "exc");
+        if (state.filterModMode === "exact" && state.filterExactMods.has(m)) b.classList.add("on");
+        else if (state.filterModMode === "tri") {
+          if (state.filterIncludeMods.has(m)) b.classList.add("inc");
+          else if (state.filterExcludeMods.has(m)) b.classList.add("exc");
+        }
+      });
+
+      if (state.filterModMode === "any") summaryEl.textContent = "Any (36)";
+      else if (state.filterModMode === "exact") summaryEl.textContent = `Exact: ${formatModSet(state.filterExactMods)}`;
+      else {
+        const inc = ["EZ", "HD", "HR", "DT", "HT", "FL"].filter(m => state.filterIncludeMods.has(m)).map(m => `+${m}`);
+        const exc = ["EZ", "HD", "HR", "DT", "HT", "FL"].filter(m => state.filterExcludeMods.has(m)).map(m => `−${m}`);
+        summaryEl.textContent = [...inc, ...exc].join(" ") || "Any (36)";
+      }
+    }
+
+    // Skillsets
+    function renderSkillsetControls() {
+      skillsetChipsEl.innerHTML = state.skillsets.map(sk => `
+        <button type="button" class="skill-chip ${state.selectedSkillKeys.has(sk.key) ? "selected" : ""}" data-key="${sk.key}">
+          ${escapeHtml(sk.label)}
+        </button>
+      `).join("");
+
+      skillsetChipsEl.querySelectorAll(".skill-chip").forEach(chip => {
+        chip.addEventListener("click", () => {
+          const k = chip.dataset.key;
+          if (state.selectedSkillKeys.has(k)) state.selectedSkillKeys.delete(k);
+          else state.selectedSkillKeys.add(k);
+          chip.classList.toggle("selected", state.selectedSkillKeys.has(k));
+        });
+      });
+
+      renderSkillsetSliders();
+    }
+
+    function renderSkillsetSliders() {
+      if (state.mode !== "discover") {
+        const core16 = state.skillsets.slice(0, 16);
+        skillsetSlidersEl.innerHTML = core16.map((sk, idx) => `
+          <div class="slider-item">
+            <span class="slider-item-name" title="${escapeHtml(sk.label)}">${escapeHtml(sk.label)}</span>
+            <input type="range" min="0" max="100" value="${state.weights16[idx]}" data-sidx="${idx}" />
+            <span class="slider-item-val" id="sval-${idx}">${state.weights16[idx]}</span>
+          </div>
+        `).join("");
+
+        skillsetSlidersEl.querySelectorAll("input[type='range']").forEach(rng => {
+          rng.addEventListener("input", () => {
+            const idx = Number(rng.dataset.sidx);
+            state.weights16[idx] = Number(rng.value);
+            state.weightsCustomized = true;
+            document.getElementById(`sval-${idx}`).textContent = rng.value;
+          });
+        });
+      } else {
+        skillsetSlidersEl.innerHTML = state.skillsets.map((sk, idx) => `
+          <div class="slider-item">
+            <span class="slider-item-name" title="${escapeHtml(sk.label)}">${escapeHtml(sk.label)} ≥</span>
+            <input type="range" min="0" max="95" value="${state.minScores17[idx] || 0}" data-sidx="${idx}" />
+            <span class="slider-item-val" id="sval-${idx}">${state.minScores17[idx] || 0}</span>
+          </div>
+        `).join("");
+
+        skillsetSlidersEl.querySelectorAll("input[type='range']").forEach(rng => {
+          rng.addEventListener("input", () => {
+            const idx = Number(rng.dataset.sidx);
+            state.minScores17[idx] = Number(rng.value);
+            document.getElementById(`sval-${idx}`).textContent = rng.value;
+          });
+        });
+      }
+    }
+
+    document.getElementById("toggle-sliders-btn").addEventListener("click", () => {
+      slidersContainerEl.classList.toggle("hidden");
+    });
+
+    document.getElementById("clear-skills-btn").addEventListener("click", () => {
+      state.selectedSkillKeys.clear();
+      state.weights16.fill(50);
+      state.weightsCustomized = false;
+      state.minScores17.fill(0);
+      renderSkillsetControls();
+    });
+
+    document.getElementById("btn-equal-weights").addEventListener("click", () => {
+      state.weights16.fill(50);
+      state.weightsCustomized = true;
+      renderSkillsetSliders();
+    });
+
+    document.getElementById("btn-focus-selected").addEventListener("click", () => {
+      if (state.selectedSkillKeys.size === 0) return;
+      state.skillsets.slice(0, 16).forEach((sk, idx) => {
+        state.weights16[idx] = state.selectedSkillKeys.has(sk.key) ? 100 : 10;
+      });
+      state.weightsCustomized = true;
+      renderSkillsetSliders();
+    });
+
+    document.getElementById("btn-match-anchor").addEventListener("click", () => {
+      if (!state.lastAnchorSkillScores) return;
+      state.skillsets.slice(0, 16).forEach((sk, idx) => {
+        const sc = state.lastAnchorSkillScores[sk.key] ?? 25;
+        state.weights16[idx] = Math.round(Math.max(5, sc));
+      });
+      state.weightsCustomized = true;
+      renderSkillsetSliders();
+      executeQuery();
+    });
+
+    // Dropzone
+    dropzone.addEventListener("click", (e) => { if (e.target.tagName !== "LABEL") fileInput.click(); });
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+    dropzone.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("drag-over");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) await loadOsuFile(file);
+    });
+    fileInput.addEventListener("change", async () => {
+      if (fileInput.files?.[0]) await loadOsuFile(fileInput.files[0]);
+    });
+
+    async function loadOsuFile(file) {
+      state.droppedOsuText = await file.text();
+      state.droppedFileName = file.name;
+      queryBeatmapInput.value = "";
+      fileNameEl.textContent = file.name;
+      fileBadge.classList.remove("hidden");
+      await executeQuery();
+    }
+
+    document.getElementById("clear-file-btn").addEventListener("click", () => {
+      state.droppedOsuText = null;
+      state.droppedFileName = null;
+      fileInput.value = "";
+      fileBadge.classList.add("hidden");
+    });
+
+    // Beatmap Presets
+    document.querySelectorAll(".preset-btn[data-binput]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.droppedOsuText = null;
+        state.droppedFileName = null;
+        fileBadge.classList.add("hidden");
+        queryBeatmapInput.value = btn.dataset.binput;
+        state.inputMods.clear();
+        const m = Number(btn.dataset.mods || 0);
+        for (const [k, bit] of Object.entries(MOD_BITS)) {
+          if ((m & bit) !== 0) state.inputMods.add(k);
+        }
+        syncInputModPills();
+        executeQuery();
+      });
+    });
+
+    // Player Presets
+    document.querySelectorAll(".preset-btn[data-uinput]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        queryUserInput.value = btn.dataset.uinput;
+        executeQuery();
+      });
+    });
+
+    // Auto-detect if user pastes a user profile link into Beatmap box or vice versa!
+    queryBeatmapInput.addEventListener("paste", (e) => {
+      setTimeout(() => {
+        const val = queryBeatmapInput.value.trim();
+        if (/osu\.ppy\.sh\/(?:users|u)\//i.test(val)) {
+          queryUserInput.value = val;
+          queryBeatmapInput.value = "";
+          setMode("user");
+          executeQuery();
+        }
+      }, 20);
+    });
+
+    queryUserInput.addEventListener("paste", (e) => {
+      setTimeout(() => {
+        const val = queryUserInput.value.trim();
+        if (/osu\.ppy\.sh\/(?:beatmapsets|beatmaps|b|s)\//i.test(val)) {
+          queryBeatmapInput.value = val;
+          queryUserInput.value = "";
+          setMode("similar");
+          executeQuery();
+        }
+      }, 20);
+    });
+
+    document.getElementById("reset-filters-btn").addEventListener("click", () => {
+      ["f-text", "f-stars-min", "f-stars-max", "f-bpm-min", "f-bpm-max",
+       "f-ar-min", "f-ar-max", "f-cs-min", "f-cs-max", "f-od-min", "f-od-max",
+       "f-len-min", "f-len-max", "f-slider-min", "f-slider-max", "f-plays-min", "f-pp-min"]
+        .forEach(id => { document.getElementById(id).value = ""; });
+      state.filterModMode = "any";
+      state.filterExactMods.clear();
+      state.filterIncludeMods.clear();
+      state.filterExcludeMods.clear();
+      document.querySelectorAll(".mod-mode-btn").forEach(b => b.classList.toggle("active", b.dataset.fmode === "any"));
+      document.getElementById("filter-mods-pills").classList.add("hidden");
+      syncFilterModPills();
+    });
+
+    runQueryBtn.addEventListener("click", executeQuery);
+    queryBeatmapInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        state.droppedOsuText = null;
+        fileBadge.classList.add("hidden");
+        executeQuery();
+      }
+    });
+    queryUserInput.addEventListener("keydown", (e) => { if (e.key === "Enter") executeQuery(); });
+    document.getElementById("f-text").addEventListener("keydown", (e) => { if (e.key === "Enter") executeQuery(); });
+
+    function readNum(id) {
+      const raw = document.getElementById(id).value.trim();
+      if (!raw) return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function buildFilterPayload() {
+      const f = {
+        starsMin: readNum("f-stars-min"),
+        starsMax: readNum("f-stars-max"),
+        bpmMin: readNum("f-bpm-min"),
+        bpmMax: readNum("f-bpm-max"),
+        arMin: readNum("f-ar-min"),
+        arMax: readNum("f-ar-max"),
+        csMin: readNum("f-cs-min"),
+        csMax: readNum("f-cs-max"),
+        odMin: readNum("f-od-min"),
+        odMax: readNum("f-od-max"),
+        lengthMinSec: readNum("f-len-min"),
+        lengthMaxSec: readNum("f-len-max"),
+        sliderPercentMin: readNum("f-slider-min"),
+        sliderPercentMax: readNum("f-slider-max"),
+        minPlayCount: readNum("f-plays-min"),
+        minAvgPp: readNum("f-pp-min"),
+        textQuery: document.getElementById("f-text").value.trim() || null
+      };
+
+      if (state.filterModMode === "exact") {
+        f.exactMods = setToModMask(state.filterExactMods);
+      } else if (state.filterModMode === "tri") {
+        if (state.filterIncludeMods.size > 0) f.includeMods = setToModMask(state.filterIncludeMods);
+        if (state.filterExcludeMods.size > 0) f.excludeMods = setToModMask(state.filterExcludeMods);
+      }
+
+      if (state.selectedSkillKeys.size > 0) {
+        f.requiredSkillsets = Array.from(state.selectedSkillKeys);
+      }
+
+      if (state.mode === "discover") {
+        const mins = {};
+        state.skillsets.forEach((sk, idx) => {
+          const val = state.minScores17[idx] || 0;
+          if (val > 0) mins[sk.key] = val;
+        });
+        if (Object.keys(mins).length > 0) f.minSkillScores = mins;
+      }
+
+      return f;
+    }
+
+    async function executeQuery() {
+      runQueryBtn.disabled = true;
+      const prevLabel = runQueryBtn.textContent;
+      runQueryBtn.textContent = "Querying C# Engine...";
+
+      try {
+        if (state.mode === "similar") {
+          const bInput = queryBeatmapInput.value.trim();
+          if (!state.droppedOsuText && !bInput) {
+            resultsList.innerHTML = `<div class="empty-state">Paste a <strong>Beatmap Link</strong> (<code>osu.ppy.sh/beatmapsets/...#osu/...</code> or <code>osu.ppy.sh/b/...</code>), enter an ID, or drop a <code>.osu</code> file.</div>`;
+            return;
+          }
+
+          const payload = {
+            mods: setToModMask(state.inputMods),
+            filter: buildFilterPayload(),
+            skillsetWeights: state.weights16,
+            limit: 25,
+            deduplicateByBeatmap: dedupCheckbox.checked
+          };
+          if (state.droppedOsuText) {
+            payload.osuText = state.droppedOsuText;
+            payload.fileName = state.droppedFileName;
+          } else {
+            payload.beatmapInput = bInput;
+          }
+
+          const res = await fetch(`${API_BASE}/api/similar`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+          state.lastAnchorSkillScores = data.QueryBeatmap?.SkillScores || null;
+          state.lastLiveScoreSummary = data.LiveScoreSummary || null;
+          state.tabs.similar.lastResponse = data;
+          saveCurrentTabState("similar");
+          renderTelemetry(data.Plan, `${data.Results.length} similar beatmaps`);
+          renderBeatmapAnchorCard(data.QueryBeatmap, Boolean(data.LiveScoreSummary));
+          renderResults(data.Results, true);
+        } else if (state.mode === "user") {
+          const uInput = queryUserInput.value.trim();
+          if (!uInput) {
+            resultsList.innerHTML = `<div class="empty-state">Paste an <strong>osu! User Profile Link</strong> (<code>https://osu.ppy.sh/users/...</code>), username (e.g. <strong>mrekk</strong>), or User ID.</div>`;
+            return;
+          }
+
+          const payload = {
+            userInput: uInput,
+            topPlaysLimit: Number(document.getElementById("u-top-limit").value) || 50,
+            autoMatchStarRange: document.getElementById("u-auto-stars").checked,
+            starRangeMargin: Number(document.getElementById("u-star-margin").value) || 0.85,
+            filter: buildFilterPayload(),
+            skillsetWeights: state.weightsCustomized ? state.weights16 : null,
+            limit: 25,
+            deduplicateByBeatmap: dedupCheckbox.checked
+          };
+
+          const res = await fetch(`${API_BASE}/api/user-similar`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+          state.lastAnchorSkillScores = data.UserProfile?.SkillScores || null;
+          state.tabs.user.lastResponse = data;
+          saveCurrentTabState("user");
+          renderTelemetry(data.Plan, `${data.Results.length} recommendations`);
+          renderUserAnchorCard(data.UserProfile);
+          renderResults(data.Results, true);
+        } else {
+          const weightsForDiscover = new Array(16).fill(0);
+          let anySel = false;
+          state.skillsets.slice(0, 16).forEach((sk, idx) => {
+            if (state.selectedSkillKeys.has(sk.key) || (state.minScores17[idx] || 0) > 0) {
+              weightsForDiscover[idx] = 1;
+              anySel = true;
+            }
+          });
+
+          const payload = {
+            filter: buildFilterPayload(),
+            sortBy: document.getElementById("f-sort").value,
+            skillsetWeights: anySel ? weightsForDiscover : null,
+            limit: 35,
+            offset: 0,
+            deduplicateByBeatmap: dedupCheckbox.checked
+          };
+
+          const res = await fetch(`${API_BASE}/api/discover`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+          state.tabs.discover.lastResponse = data;
+          saveCurrentTabState("discover");
+          anchorContainer.classList.add("hidden");
+          anchorContainer.innerHTML = "";
+          renderTelemetry(data.Plan, `${Number(data.TotalMatches).toLocaleString()} matching variants`);
+          renderResults(data.Results, false);
+        }
+      } catch (err) {
+        resultsList.innerHTML = `<div class="empty-state" style="border-color: var(--accent-red); color: var(--accent-red);">
+          <strong>Query Error:</strong> ${escapeHtml(err.message || String(err))}<br/>
+          <span style="color: var(--text-muted); font-size: 0.77rem;">Restart <code>start-website.bat</code> so the latest C# server binary is running on <code>http://localhost:5050</code>.</span>
+        </div>`;
+      } finally {
+        runQueryBtn.disabled = false;
+        runQueryBtn.textContent = prevLabel;
+      }
+    }
+
+    function renderTelemetry(plan, countText) {
+      telemetryBar.classList.remove("hidden");
+      document.getElementById("tel-plan").textContent = plan.ChosenPlan;
+      document.getElementById("tel-latency").textContent = `${Number(plan.ElapsedMs).toFixed(2)} ms`;
+      const livePart = plan.ScoringAndMlMs > 0 ? ` · Fetch/Live C# ML: ${Number(plan.ScoringAndMlMs).toFixed(1)} ms` : "";
+      document.getElementById("tel-details").textContent =
+        `Selectivity ${(Number(plan.EstimatedSelectivity) * 100).toFixed(2)}% · Evaluated ${Number(plan.CandidateRowsEvaluated).toLocaleString()} / ${Number(plan.TotalRowsInDatabase).toLocaleString()}${livePart}`;
+      document.getElementById("tel-count").textContent = countText;
+    }
+
+    function renderBeatmapAnchorCard(b, hasLiveScores) {
+      anchorContainer.classList.remove("hidden");
+      const coverUrl = getCoverUrl(b.BeatmapSetId, b.BeatmapId);
+      const thumbUrl = getThumbUrl(b.BeatmapSetId, b.BeatmapId);
+      const badgesHtml = (b.ActiveSkillsets || []).map(s =>
+        `<span class="skill-badge">${escapeHtml(s.Label)} <span>${Number(s.Score).toFixed(0)}</span></span>`
+      ).join("");
+
+      anchorContainer.innerHTML = `
+        <div class="cover-card anchor-highlight">
+          ${coverUrl ? `<img class="card-cover-bg" src="${escapeHtml(coverUrl)}" alt="" loading="lazy" onerror="this.style.display='none'" />` : ""}
+          <div class="card-cover-scrim"></div>
+          <div class="card-inner">
+            <div class="card-head-row">
+              ${thumbUrl ? `
+                <div class="thumb-wrap">
+                  <img class="thumb-img" src="${escapeHtml(thumbUrl)}" alt="" loading="lazy" onerror="this.style.display='none'" />
+                </div>` : ""}
+              <div class="result-head-main">
+                <div class="result-title-wrap">
+                  <div style="font-size: 0.69rem; font-weight: 800; color: var(--primary); text-transform: uppercase; letter-spacing: 0.05em;">
+                    Query Input Beatmap ${hasLiveScores ? "· Live C# Scored" : `· DB #${b.BeatmapId}`}
+                  </div>
+                  <div class="beatmap-title">
+                    ${b.BeatmapId > 0
+                      ? `<a href="https://osu.ppy.sh/b/${b.BeatmapId}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">${escapeHtml(b.Artist)} - ${escapeHtml(b.Title)} [${escapeHtml(b.Version)}]</a>`
+                      : `${escapeHtml(b.Artist)} - ${escapeHtml(b.Title)} [${escapeHtml(b.Version)}]`}
+                  </div>
+                  <div class="beatmap-sub">mapped by <strong>${escapeHtml(b.Creator)}</strong> ${b.FileName ? `· ${escapeHtml(b.FileName)}` : ""}</div>
+                </div>
+                <div class="result-badges-right">
+                  <span class="mod-tag">+${escapeHtml(b.ModsText)}</span>
+                  <button id="inspect-anchor-btn" type="button" class="btn-soft" style="padding: 0.25rem 0.65rem; font-size: 0.72rem;">
+                    Inspect 29 C# Scores
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="stats-row">
+              <span class="stat-chip stars">★ <strong>${fmt(b.Stars, 2)}</strong></span>
+              <span class="stat-chip">BPM <strong>${fmt(b.Bpm, 0)}</strong></span>
+              <span class="stat-chip">Length <strong>${fmtSec(b.LengthSec)}</strong></span>
+              <span class="stat-chip">CS <strong>${fmt(b.Cs, 1)}</strong></span>
+              <span class="stat-chip">AR <strong>${fmt(b.Ar, 1)}</strong></span>
+              <span class="stat-chip">OD <strong>${fmt(b.Od, 1)}</strong></span>
+              <span class="stat-chip">HP <strong>${fmt(b.Hp, 1)}</strong></span>
+              <span class="stat-chip">Sliders <strong>${fmt(b.SliderPercent, 0)}%</strong></span>
+            </div>
+            <div class="skill-badge-row">${badgesHtml}</div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("inspect-anchor-btn").addEventListener("click", () => {
+        if (hasLiveScores && state.lastLiveScoreSummary) {
+          openScoreModal(b, state.lastLiveScoreSummary, "Computed live in C# from .osu file");
+        } else {
+          inspectVariantScores(b.BeatmapId, b.ModsMask);
+        }
+      });
+    }
+
+    function renderUserAnchorCard(u) {
+      anchorContainer.classList.remove("hidden");
+      const badgesHtml = (u.ActiveSkillsets || []).map(s =>
+        `<span class="skill-badge">${escapeHtml(s.Label)} <span>${Number(s.Score).toFixed(0)}</span></span>`
+      ).join("");
+
+      const modsBreakdown = (u.DominantMods || []).map(m =>
+        `${m.ModsText} ${Number(m.SharePercent).toFixed(0)}%`
+      ).join(" · ");
+
+      const topPlaysHtml = (u.TopPlays || []).map(p => {
+        const th = getThumbUrl(p.BeatmapSetId, p.BeatmapId);
+        return `
+          <div class="mini-play-item" data-bid="${p.BeatmapId}" data-bmods="${p.ModsMask}" title="Click to find maps similar to this specific top play">
+            ${th ? `<img class="mini-play-thumb" src="${escapeHtml(th)}" alt="" loading="lazy" onerror="this.style.display='none'" />` : ""}
+            <div class="mini-play-info">
+              <div class="mini-play-title">#${p.Rank} ${escapeHtml(p.Title)} [${escapeHtml(p.Version)}]</div>
+              <div class="mini-play-sub"><strong>${Number(p.Pp).toFixed(0)}pp</strong> · +${escapeHtml(p.ModsText)} · ★${fmt(p.Stars, 2)} · ${Number(p.AccuracyPercent).toFixed(1)}%</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      anchorContainer.innerHTML = `
+        <div class="user-profile-card">
+          <div class="user-header">
+            <img class="user-avatar" src="${escapeHtml(u.AvatarUrl)}" alt="" onerror="this.style.display='none'" />
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 0.69rem; font-weight: 800; color: var(--primary); text-transform: uppercase; letter-spacing: 0.05em;">
+                Player Top-pp Average Beatmap Profile (${u.EmbeddedPlaysUsed} plays embedded${u.LiveScoredPlaysCount > 0 ? `, ${u.LiveScoredPlaysCount} live-scored` : ""})
+              </div>
+              <div class="beatmap-title">
+                <a href="https://osu.ppy.sh/users/${u.UserId}/osu" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">
+                  ${escapeHtml(u.Username)}
+                </a>
+                <span style="font-size: 0.78rem; color: var(--secondary); font-weight: 700; margin-left: 0.4rem;">
+                  Top: ${Number(u.TopPp).toFixed(0)}pp · Avg: ${Number(u.WeightedAvgPp).toFixed(0)}pp
+                </span>
+              </div>
+              <div class="beatmap-sub">Dominant Mods: <strong>${escapeHtml(modsBreakdown || "NM")}</strong></div>
+            </div>
+            <button id="toggle-user-plays-btn" type="button" class="btn-ghost">
+              Top Plays (${(u.TopPlays || []).length}) ▾
+            </button>
+          </div>
+
+          <div class="stats-row">
+            <span class="stat-chip stars">Avg ★ <strong>${fmt(u.AvgStars, 2)}</strong></span>
+            <span class="stat-chip">Avg BPM <strong>${fmt(u.AvgBpm, 0)}</strong></span>
+            <span class="stat-chip">Avg Length <strong>${fmtSec(u.AvgLengthSec)}</strong></span>
+            <span class="stat-chip">Avg CS <strong>${fmt(u.AvgCs, 1)}</strong></span>
+            <span class="stat-chip">Avg AR <strong>${fmt(u.AvgAr, 1)}</strong></span>
+            <span class="stat-chip">Avg OD <strong>${fmt(u.AvgOd, 1)}</strong></span>
+            <span class="stat-chip">Avg HP <strong>${fmt(u.AvgHp, 1)}</strong></span>
+          </div>
+
+          <div class="skill-badge-row">${badgesHtml}</div>
+
+          <div id="user-plays-drawer" class="user-top-plays-drawer hidden">
+            ${topPlaysHtml}
+          </div>
+        </div>
+      `;
+
+      document.getElementById("toggle-user-plays-btn").addEventListener("click", () => {
+        document.getElementById("user-plays-drawer").classList.toggle("hidden");
+      });
+
+      anchorContainer.querySelectorAll(".mini-play-item").forEach(el => {
+        el.addEventListener("click", () => {
+          pivotToBeatmapSimilarity(Number(el.dataset.bid), Number(el.dataset.bmods));
+        });
+      });
+    }
+
+    function renderResults(items, isSimilarityMode) {
+      if (!items || items.length === 0) {
+        resultsList.innerHTML = `<div class="empty-state">No beatmap variants matched your filter combination. Try broadening Star Rating, BPM, or mod constraints.</div>`;
+        return;
+      }
+
+      // Group matching mod variants of the same BeatmapId into a single card so all mods appear next to each other
+      const groups = [];
+      const byBeatmapId = new Map();
+      for (const hit of items) {
+        let group = byBeatmapId.get(hit.BeatmapId);
+        if (!group) {
+          group = [];
+          byBeatmapId.set(hit.BeatmapId, group);
+          groups.push(group);
+        }
+        if (!group.some(v => v.ModsMask === hit.ModsMask)) {
+          group.push(hit);
+        }
+      }
+
+      function buildCardInner(group, activeIdx, rankNum) {
+        const hit = group[activeIdx];
+        const coverUrl = getCoverUrl(hit.BeatmapSetId, hit.BeatmapId);
+        const thumbUrl = getThumbUrl(hit.BeatmapSetId, hit.BeatmapId);
+
+        const badges = (hit.ActiveSkillsets || []).map(s =>
+          `<span class="skill-badge">${escapeHtml(s.Label)} <span>${Number(s.Score).toFixed(0)}</span></span>`
+        ).join("");
+
+        let footerHint = "";
+        if (hit.ClosestTopPlay) {
+          footerHint = `Closest top play: ${hit.ClosestTopPlay}`;
+        } else if (isSimilarityMode && hit.SubspaceMatchPercent) {
+          const top3 = Object.entries(hit.SubspaceMatchPercent)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3)
+            .map(([k, v]) => `${k.replace(/_/g, " ")} ${Number(v).toFixed(0)}%`);
+          footerHint = `Closest subspaces: ${top3.join(" · ")}`;
+        } else if (!isSimilarityMode && hit.SortScore !== null && hit.SortScore !== undefined) {
+          footerHint = `Rank score: ${Number(hit.SortScore).toFixed(2)}`;
+        }
+
+        const rightMetric = isSimilarityMode && hit.MatchPercent !== null && hit.MatchPercent !== undefined
+          ? `<span class="match-tag">${Number(hit.MatchPercent).toFixed(1)}% match</span>`
+          : "";
+
+        const modsHtml = group.length === 1
+          ? `<span class="mod-tag">${escapeHtml(hit.ModsText)}</span>`
+          : `<div class="mod-group-pills">${group.map((v, vIdx) => `
+              <button type="button" class="mod-tag-btn ${vIdx === activeIdx ? "active" : ""}" data-gidx="${rankNum - 1}" data-vidx="${vIdx}" title="View ${escapeHtml(v.ModsText)} stats &amp; skillsets">
+                ${escapeHtml(v.ModsText)}
+              </button>
+            `).join("")}</div>`;
+
+        return `
+          ${coverUrl ? `<img class="card-cover-bg" src="${escapeHtml(coverUrl)}" alt="" loading="lazy" onerror="this.style.display='none'" />` : ""}
+          <div class="card-cover-scrim"></div>
+          <div class="card-inner">
+            <div class="card-head-row">
+              <a class="thumb-wrap" href="https://osu.ppy.sh/b/${hit.BeatmapId}" target="_blank" rel="noopener">
+                ${thumbUrl ? `<img class="thumb-img" src="${escapeHtml(thumbUrl)}" alt="" loading="lazy" onerror="this.style.display='none'" />` : ""}
+                <span class="thumb-rank">#${rankNum}</span>
+              </a>
+              <div class="result-head-main">
+                <div class="result-title-wrap">
+                  <div class="result-song">
+                    <a href="https://osu.ppy.sh/b/${hit.BeatmapId}" target="_blank" rel="noopener">
+                      ${escapeHtml(hit.Artist)} - ${escapeHtml(hit.Title)} [${escapeHtml(hit.Version)}]
+                    </a>
+                  </div>
+                  <div class="result-meta">
+                    mapped by <strong>${escapeHtml(hit.Creator)}</strong> · ID <code>${hit.BeatmapId}</code>
+                    ${hit.PlayCount > 0 ? ` · ${Number(hit.PlayCount).toLocaleString()} plays (${fmt(hit.AvgPp, 0)} avg pp)` : ""}
+                  </div>
+                </div>
+                <div class="result-badges-right">
+                  ${modsHtml}
+                  ${rightMetric}
+                </div>
+              </div>
+            </div>
+
+            <div class="stats-row">
+              <span class="stat-chip stars">★ <strong>${fmt(hit.Stars, 2)}</strong></span>
+              <span class="stat-chip">BPM <strong>${fmt(hit.Bpm, 0)}</strong></span>
+              <span class="stat-chip">Length <strong>${fmtSec(hit.LengthSec)}</strong></span>
+              <span class="stat-chip">CS <strong>${fmt(hit.Cs, 1)}</strong></span>
+              <span class="stat-chip">AR <strong>${fmt(hit.Ar, 1)}</strong></span>
+              <span class="stat-chip">OD <strong>${fmt(hit.Od, 1)}</strong></span>
+              <span class="stat-chip">HP <strong>${fmt(hit.Hp, 1)}</strong></span>
+              <span class="stat-chip">Sliders <strong>${fmt(hit.SliderPercent, 0)}%</strong></span>
+            </div>
+
+            <div class="skill-badge-row">${badges}</div>
+
+            <div class="card-actions">
+              <span class="subspace-hint">${escapeHtml(footerHint)}</span>
+              <div class="action-btns">
+                <a class="btn-ghost" href="osu://b/${hit.BeatmapId}" title="Open in osu!direct">osu!direct</a>
+                <button type="button" class="btn-ghost btn-inspect" data-id="${hit.BeatmapId}" data-mods="${hit.ModsMask}">
+                  Inspect 29 C# Scores
+                </button>
+                <button type="button" class="btn-soft btn-pivot" data-id="${hit.BeatmapId}" data-mods="${hit.ModsMask}">
+                  Find Similar →
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      resultsList.innerHTML = groups.map((group, gIdx) =>
+        `<article class="cover-card" data-gidx="${gIdx}">${buildCardInner(group, 0, gIdx + 1)}</article>`
+      ).join("");
+
+      function bindCardEvents(container) {
+        container.querySelectorAll(".mod-tag-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const gIdx = Number(btn.dataset.gidx);
+            const vIdx = Number(btn.dataset.vidx);
+            const cardEl = resultsList.querySelector(`.cover-card[data-gidx="${gIdx}"]`);
+            if (!cardEl) return;
+            cardEl.innerHTML = buildCardInner(groups[gIdx], vIdx, gIdx + 1);
+            bindCardEvents(cardEl);
+          });
+        });
+
+        container.querySelectorAll(".btn-pivot").forEach(btn => {
+          btn.addEventListener("click", () => {
+            pivotToBeatmapSimilarity(Number(btn.dataset.id), Number(btn.dataset.mods));
+          });
+        });
+
+        container.querySelectorAll(".btn-inspect").forEach(btn => {
+          btn.addEventListener("click", () => {
+            inspectVariantScores(Number(btn.dataset.id), Number(btn.dataset.mods));
+          });
+        });
+      }
+
+      bindCardEvents(resultsList);
+    }
+
+    function pivotToBeatmapSimilarity(id, mods) {
+      state.droppedOsuText = null;
+      state.droppedFileName = null;
+      fileBadge.classList.add("hidden");
+      queryBeatmapInput.value = `https://osu.ppy.sh/b/${id}`;
+      state.inputMods.clear();
+      for (const [k, bit] of Object.entries(MOD_BITS)) {
+        if ((mods & bit) !== 0) state.inputMods.add(k);
+      }
+      syncInputModPills();
+      setMode("similar");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      executeQuery();
+    }
+
+    async function inspectVariantScores(beatmapId, modsMask) {
+      try {
+        const res = await fetch(`${API_BASE}/api/variant?beatmapId=${beatmapId}&mods=${modsMask}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        openScoreModal(
+          data.variant,
+          data.scores,
+          `Late-materialized 512-byte cold record in ${data.coldReadMicroseconds} µs via C# RandomAccess.Read (zero browser calculation).`
+        );
+      } catch (err) {
+        alert(`Could not load variant scores: ${err.message}`);
+      }
+    }
+
+    function openScoreModal(variant, s, footnoteText) {
+      document.getElementById("modal-title").textContent =
+        `${variant.Artist} - ${variant.Title} [${variant.Version}] (+${variant.ModsText})`;
+      document.getElementById("modal-sub").textContent =
+        `Mapped by ${variant.Creator} · Beatmap ID ${variant.BeatmapId}`;
+
+      document.getElementById("modal-stats").innerHTML = [
+        `<span class="stat-chip stars">★ <strong>${fmt(s.StarRating, 2)}</strong></span>`,
+        `<span class="stat-chip">BPM <strong>${fmt(variant.Bpm, 0)}</strong></span>`,
+        `<span class="stat-chip">CS <strong>${fmt(s.CircleSize, 1)}</strong></span>`,
+        `<span class="stat-chip">AR <strong>${fmt(s.ApproachRate ?? s.EffectiveApproachRate, 2)}</strong></span>`,
+        `<span class="stat-chip">OD <strong>${fmt(s.OverallDifficulty ?? s.EffectiveOverallDifficulty, 2)}</strong></span>`,
+        `<span class="stat-chip">HP <strong>${fmt(s.DrainRate, 1)}</strong></span>`,
+        `<span class="stat-chip">Circles <strong>${s.CircleCount ?? 0}</strong></span>`,
+        `<span class="stat-chip">Sliders <strong>${s.SliderCount ?? 0}</strong></span>`
+      ].join("");
+
+      document.getElementById("modal-skills").innerHTML = (variant.ActiveSkillsets || []).map(sk =>
+        `<span class="skill-badge">${escapeHtml(sk.Label)} <span>${Number(sk.Score).toFixed(1)}</span></span>`
+      ).join("");
+
+      const rows = [
+        { name: "Star Rating", value: fmt(s.StarRating, 2, "★"), pct: clampPct((s.StarRating / 10) * 100), note: `Aim ${fmt(s.AimDifficulty, 2)} · Speed ${fmt(s.SpeedDifficulty, 2)} · Reading ${fmt(s.ReadingDifficulty, 2)}` },
+        { name: "Object Density", value: fmt(s.ObjectDensityScore, 4), pct: clampPct((s.ObjectDensityScore / 3) * 100), note: `Raw ${fmt(s.ObjectDensityRaw, 2)} obj/s` },
+        { name: "Density Variation", value: fmt(s.DensityVariationScore, 4), pct: clampPct(s.DensityVariationScore * 100), note: `CV ${fmt(s.DensityVariationCV, 4)}` },
+        { name: "Rhythm Variation", value: fmt(s.RhythmVariationScore, 4), pct: clampPct(s.RhythmVariationScore * 100), note: "Consecutive interval ratio spread" },
+        { name: "Slider Frequency", value: fmt(s.SliderFrequencyPercent, 2, "%"), pct: clampPct(s.SliderFrequencyPercent), note: `${s.SliderCount ?? 0} sliders` },
+        { name: "Spatial Distribution", value: fmt(s.SpatialDistributionGlobal, 4), pct: clampPct(s.SpatialDistributionGlobal * 100), note: `Pooled ${fmt(s.SpatialDistributionPooled, 4)}` },
+        { name: "Spatial Clustering", value: fmt(s.SpatialClusteringGlobal, 4), pct: clampPct(s.SpatialClusteringGlobal * 100), note: `Pooled ${fmt(s.SpatialClusteringPooled, 4)}` },
+        { name: "Movement Speed", value: fmt(s.MovementSpeed, 1, " px/s"), pct: clampPct((s.MovementSpeed / 1500) * 100), note: `Jump ${fmt(s.MovementJumpSpeed, 1)} · Slider ${fmt(s.MovementSliderSpeed, 1)} px/s` },
+        { name: "Directional Change", value: fmt(s.DirectionalChangeScore, 4), pct: clampPct(s.DirectionalChangeScore * 100), note: `Avg ${fmt(s.DirectionalChangeAvgAngle, 1, "°")} · ${fmt(s.DirectionalChangeTurnRate, 0, "°/s")}` },
+        { name: "Relative Geometry", value: fmt(s.RelativeGeometryScore, 4), pct: clampPct(s.RelativeGeometryScore * 100), note: `Dominant ${fmt((s.RelativeGeometryDominantShare ?? 0) * 100, 1, "%")} · Linearity ${fmt(s.RelativeGeometryMeanLinearity, 2)}` },
+        { name: "Movement Direction", value: fmt(s.MovementDirectionScore, 4), pct: clampPct(s.MovementDirectionScore * 100), note: `Concentration ${fmt(s.MovementDirectionConcentration, 2)}` },
+        { name: "Direction Reversal", value: fmt(s.DirectionReversalScore, 4), pct: clampPct(s.DirectionReversalScore * 100), note: `${fmt((s.DirectionReversalShare ?? 0) * 100, 1, "%")} share · ${fmt(s.DirectionReversalPerSecond, 2, "/s")}` },
+        { name: "Movement Acceleration", value: fmt(s.MovementAccelerationScore, 4), pct: clampPct(s.MovementAccelerationScore * 100), note: `Avg ${fmt(s.MovementAccelerationAvg, 0, " px/s²")} · Δv ${fmt(s.MovementAccelerationSpeedDelta, 1)}` },
+        { name: "Spatial-Temporal Intensity", value: fmt(s.SpatialTemporalIntensityScore, 4), pct: clampPct(s.SpatialTemporalIntensityScore * 100), note: `Conc ${fmt(s.SpatialTemporalConcentration, 2)} · Burst ${fmt(s.SpatialTemporalBurstIntensity, 2)} · Peak ${fmt(s.SpatialTemporalPeakDemand, 1)}` },
+        { name: "Movement Curvature", value: fmt(s.MovementCurvatureScore, 4), pct: clampPct(s.MovementCurvatureScore * 100), note: `Jump ${fmt(s.MovementCurvatureJump, 3)} · Slider ${fmt(s.MovementCurvatureSlider, 3)}` },
+        { name: "Movement Path Efficiency", value: fmt(s.MovementPathEfficiencyScore, 4), pct: clampPct(s.MovementPathEfficiencyScore * 100), note: `Jump ${fmt(s.MovementPathEfficiencyJump, 3)} · Detour ${fmt(s.MovementPathDetourRatio, 2, "x")}` },
+        { name: "Rhythm Rate", value: fmt(s.RhythmRateScore, 4), pct: clampPct(s.RhythmRateScore * 100), note: `${fmt(s.RhythmRateEventsPerSecond, 2, " ev/s")} · P90 ${fmt(s.RhythmRateP90, 2)}` },
+        { name: "Rhythm Irregularity", value: fmt(s.RhythmIrregularityScore, 4), pct: clampPct(s.RhythmIrregularityScore * 100), note: `Off-grid ${fmt((s.RhythmIrregularityOffGridShare ?? 0) * 100, 1, "%")} · Entropy ${fmt(s.RhythmIrregularityEntropy, 2)}` },
+        { name: "Rhythmic Motif Repetition", value: fmt(s.RhythmicMotifRepetitionScore, 4), pct: clampPct(s.RhythmicMotifRepetitionScore * 100), note: `Dominant motif ${fmt((s.RhythmicMotifDominantShare ?? 0) * 100, 1, "%")}` },
+        { name: "Intra-Measure Beat Rep.", value: fmt(s.IntraMeasureRhythmScore, 4), pct: clampPct(s.IntraMeasureRhythmScore * 100), note: `Uniform bars ${fmt((s.IntraMeasureUniformShare ?? 0) * 100, 1, "%")}` },
+        { name: "Rhythm-Movement Coupling", value: fmt(s.RhythmMovementCouplingScore, 4), pct: clampPct(s.RhythmMovementCouplingScore * 100), note: `Dist ${fmt(s.RhythmMovementDistanceCoupling, 2)} · Angle ${fmt(s.RhythmMovementAngleCoupling, 2)}` },
+        { name: "Pattern Diversity", value: fmt(s.PatternDiversityScore, 4), pct: clampPct(s.PatternDiversityScore * 100), note: `Entropy ${fmt(s.PatternDiversityEntropy, 2)} · Dispersion ${fmt(s.PatternDiversityDispersion, 2)}` },
+        { name: "Pattern Repetition", value: fmt(s.PatternRepetitionScore, 4), pct: clampPct(s.PatternRepetitionScore * 100), note: `Recur ${fmt((s.PatternRepetitionRecurrence ?? 0) * 100, 1, "%")} · Strong ${fmt((s.PatternRepetitionStrong ?? 0) * 100, 1, "%")}` },
+        { name: "Pattern Evolution", value: fmt(s.PatternEvolutionScore, 4), pct: clampPct(s.PatternEvolutionScore * 100), note: `Drift ${fmt(s.PatternEvolutionDrift, 2)} · Turnover ${fmt(s.PatternEvolutionTurnover, 2)}` },
+        { name: "Pattern Transition Compl.", value: fmt(s.PatternTransitionScore, 4), pct: clampPct(s.PatternTransitionScore * 100), note: `Spatial ${fmt(s.PatternTransitionSpatial, 2)} · Abrupt ${fmt((s.PatternTransitionAbruptShare ?? 0) * 100, 1, "%")}` },
+        { name: "Slider Path Scale", value: fmt(s.SliderPathScaleScore, 4), pct: clampPct(s.SliderPathScaleScore * 100), note: `Mean ${fmt(s.SliderPathMeanDiameters, 2, " diam")}` },
+        { name: "Slider Shape Complexity", value: fmt(s.SliderShapeComplexityScore, 4), pct: clampPct(s.SliderShapeComplexityScore * 100), note: `Turn ${fmt(s.SliderShapeTurnDegrees, 1, "°")} · Tortuosity ${fmt(s.SliderShapeTortuosity, 2)}` },
+        { name: "Slider Traversal Compl.", value: fmt(s.SliderTraversalComplexityScore, 4), pct: clampPct(s.SliderTraversalComplexityScore * 100), note: `Repeats ${fmt((s.SliderTraversalRepeatShare ?? 0) * 100, 1, "%")} · Nested ${fmt(s.SliderTraversalMeanNested, 2)}` },
+        { name: "Slider Movement Intensity", value: fmt(s.SliderMovementIntensityScore, 4), pct: clampPct(s.SliderMovementIntensityScore * 100), note: `Lazy ${fmt(s.SliderMovementLazySpeedDiam, 2, " diam/s")} · Ratio ${fmt((s.SliderMovementLazyToGeom ?? 0) * 100, 1, "%")}` },
+        { name: "Slider Transition Compl.", value: fmt(s.SliderTransitionComplexityScore, 4), pct: clampPct(s.SliderTransitionComplexityScore * 100), note: `Entry ${fmt(s.SliderTransitionEntryAngle, 1, "°")} · Exit ${fmt(s.SliderTransitionExitAngle, 1, "°")}` }
+      ];
+
+      document.getElementById("modal-scores").innerHTML = rows.map(item => `
+        <div class="score-row">
+          <div class="score-row-top">
+            <span class="score-name">${item.name}</span>
+            <span class="score-value">${item.value}</span>
+          </div>
+          <div class="score-bar-track">
+            <div class="score-bar-fill" style="width: ${item.pct}%"></div>
+          </div>
+          <div class="score-note">${item.note}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("modal-footnote").textContent = footnoteText;
+      document.getElementById("score-modal").classList.remove("hidden");
+    }
+
+    document.getElementById("close-modal-btn").addEventListener("click", () => {
+      document.getElementById("score-modal").classList.add("hidden");
+    });
+    document.getElementById("score-modal").addEventListener("click", (e) => {
+      if (e.target.id === "score-modal") document.getElementById("score-modal").classList.add("hidden");
+    });
+
+    function fmt(val, digits, suffix = "") {
+      if (val === null || val === undefined || Number.isNaN(Number(val))) return "-";
+      return Number(val).toFixed(digits) + suffix;
+    }
+
+    function fmtSec(sec) {
+      if (!Number.isFinite(Number(sec))) return "-";
+      const s = Math.max(0, Math.round(Number(sec)));
+      const m = Math.floor(s / 60);
+      const r = String(s % 60).padStart(2, "0");
+      return `${m}:${r}`;
+    }
+
+    function clampPct(n) {
+      if (!Number.isFinite(n)) return 0;
+      return Math.max(0, Math.min(100, n));
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    initMeta();
+  </script>
+</body>
+</html>

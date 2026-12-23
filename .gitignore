@@ -1,0 +1,22 @@
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Large datasets, extracted features, and runtime binary stores (exceed GitHub 100 MB limit)
+data/
+
+# OS & editor temp files
+.DS_Store
+Thumbs.db
+tempCodeRunnerFile.*
