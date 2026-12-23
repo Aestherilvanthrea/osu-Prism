@@ -17,35 +17,6 @@
 
 ---
 
-## System Architecture
-
-```mermaid
-flowchart TD
-    subgraph Offline["Offline Data Engineering & ML Pipeline"]
-        OSU["69,744 Raw .osu Files"] -->|"Stage 1: 16-Core C# Batch Scorer (154.6 var/s)"| BIN["627,696 x 512B Binary Records\nbeatmaps.parquet + beatmap_variants.parquet"]
-        HIS["hiscore_updates.parquet\n56,995,129 Player Score Rows"] -->|"Stage 2: 8-Shard Zero-Spill DuckDB ETL (25.1s)"| COPLAY["39.1M Canonical Plays\n1,257,980 Cross-Song PMI Co-Play Pairs"]
-        BIN --> ML["Stage 3: PyTorch 16-Branch Contrastive Encoder\nInfoNCE + Same-Star Hard Negatives + Decorrelation"]
-        COPLAY --> ML
-        ML -->|"16.5s Batch Inference"| EMB["variant_embeddings_128d.f32 (306.5 MB)\n16+1 Skillset Scores + UINT32 Mask\nskillset_encoder_weights.bin (1.22 MB)"]
-    end
-
-    subgraph Storage["Stage 4: Tiered Columnar + Vector Storage"]
-        BIN --> HOT["Hot In-Memory SoA Store: hot_soa.bin (101.8 MB)\n627,696 x 43 Contiguous Columns"]
-        EMB --> HNSW["Flat-Array Layer-0 Inner-Product HNSW\nhnsw_128d.bin (80.6 MB)"]
-        BIN --> COLD["Cold Late-Materialization Store: cold_details_512.bin (306.5 MB)\nO(1) RandomAccess.Read (2.2 us/row)"]
-    end
-
-    subgraph Online["Stage 5: C# Query Engine & Web Server"]
-        HOT --> PLAN["Cost-Based Adaptive Hybrid Query Planner\n512-Row Stride Selectivity Estimator (35% Crossover)"]
-        HNSW --> PLAN
-        COLD --> PLAN
-        LIVE["Live .osu Upload / Player Top Plays"] -->|"C# Scorer + SIMD MLP"| PLAN
-        PLAN -->|"Sub-ms Search"| UI["Web UI (localhost:5050)"]
-    end
-```
-
----
-
 ## How It Works Under the Hood
 
 ### 1. 36 Mod Combinations Compressed into 9 Mechanical Rows (`4×` Compression)
