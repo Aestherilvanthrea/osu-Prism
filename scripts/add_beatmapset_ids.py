@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import struct
+import tempfile
 import time
 import duckdb
 import numpy as np
@@ -59,9 +60,9 @@ def main():
     pq.write_table(new_btbl, beatmaps_pq, compression="zstd")
     print("Updated extracted/beatmaps.parquet with beatmap_set_id.", flush=True)
 
-    # 2. Update osufinder.duckdb via scratch copy to avoid OneDrive lock issues
+    # 2. Update osufinder.duckdb via temp copy to avoid file lock issues
     final_db = os.path.join(db_dir, "osufinder.duckdb")
-    scratch_db = r"C:\Users\Yuna\.gemini\antigravity\brain\a93451f3-7443-454e-b14c-8b848b022fbd\scratch\osufinder_upd.duckdb"
+    scratch_db = os.path.join(tempfile.gettempdir(), "osufinder_upd.duckdb")
     if os.path.exists(final_db):
         shutil.copy2(final_db, scratch_db)
         con = duckdb.connect(scratch_db)

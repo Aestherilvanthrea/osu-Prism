@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import struct
+import tempfile
 import time
 import duckdb
 import numpy as np
@@ -22,8 +23,8 @@ def main():
     skills_pq = os.path.join(ext_dir, "variant_skillsets.parquet").replace("\\", "/")
     schema_json = os.path.join(ext_dir, "variants_schema.json")
 
-    # Build DuckDB in scratch first to avoid OneDrive locking during table creation, then copy cleanly to data/db/
-    scratch_db = r"C:\Users\Yuna\.gemini\antigravity\brain\a93451f3-7443-454e-b14c-8b848b022fbd\scratch\osufinder.duckdb"
+    # Build DuckDB in temp directory first to avoid file locking during table creation, then copy cleanly to data/db/
+    scratch_db = os.path.join(tempfile.gettempdir(), "osufinder.duckdb")
     final_db = os.path.join(db_dir, "osufinder.duckdb")
     for p in [scratch_db, scratch_db + ".wal", final_db]:
         if os.path.exists(p):
@@ -245,7 +246,7 @@ def main():
 
     # Copy 1.22 MB C# weights into db/ so db/ is 100% self-contained
     shutil.copy2(os.path.join(ext_dir, "skillset_encoder_weights.bin"), os.path.join(db_dir, "skillset_encoder_weights.bin"))
-    # Move 306.5 MB embeddings file into db/ (avoid duplicating 306 MB on OneDrive)
+    # Move 306.5 MB embeddings file into db/ to avoid duplicating it
     src_emb = os.path.join(ext_dir, "variant_embeddings_128d.f32")
     dst_emb = os.path.join(db_dir, "variant_embeddings_128d.f32")
     if os.path.exists(src_emb):

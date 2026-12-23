@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import tempfile
 import time
 import duckdb
 import numpy as np
@@ -17,7 +18,7 @@ def main():
     variants_parquet = os.path.join(extracted_dir, "beatmap_variants.parquet").replace("\\", "/")
 
     # Clean up any leftover temp spill directories
-    scratch_dir = r"C:\Users\Yuna\.gemini\antigravity\brain\a93451f3-7443-454e-b14c-8b848b022fbd\scratch"
+    scratch_dir = tempfile.gettempdir()
     for stale in ["osufinder_etl.duckdb", "osufinder_etl.duckdb.wal", "duckdb_tmp"]:
         p = os.path.join(scratch_dir, stale)
         if os.path.isdir(p):
